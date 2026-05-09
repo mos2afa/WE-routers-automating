@@ -1,39 +1,19 @@
 ﻿using HtmlAgilityPack;
-using System.Diagnostics.Metrics;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
 public partial class Program
 {
-    public static string MainURL = "https://192.168.1.1/";
     public static async Task Main()
     {
         RouterClient routerClient = new RouterClient();
-        var result = await routerClient.InitAsync(MainURL);
+        var result = await routerClient.EnterRouterAsync();
 
-        var csrf1 = new CSRF(result.CsrfParam, result.CsrfToken);
+        Console.WriteLine(result.CSRF);
 
-        Console.WriteLine(result);
-
-        HttpClient httpClient = getCustomHttpClient(result.Cookies);
-
-        var csrf2 = await RouterClient.LoginAsync("admin", "14905944", csrf1, httpClient);
-
-        await WlanSettings.ChangeSpeedRate(11, csrf2, httpClient);
-    }
-    public static HttpClient getCustomHttpClient(CookieContainer cookies)
-    {
-        var handler = new HttpClientHandler
-        {
-            UseCookies = true,
-            CookieContainer = cookies,
-            ServerCertificateCustomValidationCallback =
-        (req, cert, chain, errors) => true
-        };
-        return new HttpClient(handler);
+        await WlanSettings.ChangeSpeedRate(11, result.CSRF, result.HttpClient);
     }
 }
 
@@ -41,13 +21,19 @@ public class CSRF
 {
     public CSRF(string? csrfParam, string? csrfToken)
     {
-        this.csrfParam = csrfParam;
-        this.csrfToken = csrfToken;
+        this.Param = csrfParam;
+        this.Token = csrfToken;
     }
     public CSRF() { }
 
-    public string? csrfParam { get; set; }
-    public string? csrfToken { get; set; }
+    public string? Param { get; set; }
+    public string? Token { get; set; }
+
+    public override string ToString()
+    {
+        return $"CSRF Param: " + Param
+            + $"\nCSRF Token: " + Token;
+    }
 }
 
 public static class RouterAuth
@@ -94,7 +80,33 @@ public static class RouterAuth
 
 public static class WlanSettings
 {
-    public static async Task ChangeSpeedRate(int Rate,CSRF csrf,HttpClient httpClient)
+
+    
+
+    private static string? GetSelectedOption(string html, string id)
+    {
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+
+        return doc.GetElementbyId(id)?
+            .SelectSingleNode(".//option[@selected]")?
+            .InnerText
+            .Trim();
+    }
+
+    public static List<string> GetOptions(string html, string id)
+    {
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+    
+        return doc.GetElementbyId(id)?
+            .SelectNodes(".//option")?
+            .Select(o => o.InnerText.Trim())
+            .ToList()
+            ?? new List<string>();
+    }
+
+    public static async Task ChangeSpeedRate(float Rate,CSRF csrf,HttpClient httpClient)
     {
         string url = "https://192.168.1.1/api/ntwk/WlanBasic?showpass=false";
 
@@ -102,8 +114,8 @@ public static class WlanSettings
         {
             csrf = new
             {
-                csrf_param = csrf.csrfParam,
-                csrf_token = csrf.csrfToken
+                csrf_param = csrf.Param,
+                csrf_token = csrf.Token
             },
             action = "SendSettings",
             data = new
@@ -145,70 +157,64 @@ public static class WlanSettings
         Console.WriteLine(responseBody);
     }
 }
-
-public class RouterSession
+public class RouterRequestResult
 {
-    public CookieContainer Cookies { get; private set; } = new CookieContainer();
-    private HttpClient client;
+    public RouterRequestResult(HttpClient httpClient, CSRF cSRF)
+    {
+        HttpClient = httpClient;
+        CSRF = cSRF;
+    }
 
-    public RouterSession()
+    public HttpClient HttpClient { get; set; } = null!;
+    public CSRF CSRF { get; set; } = new CSRF();
+    public string? Html { get; set; }
+
+
+}
+public class RouterRequestResult<T> :RouterRequestResult
+{
+    public T? Result { get; set; }
+    public RouterRequestResult(HttpClient httpClient, CSRF cSRF) : base(httpClient, cSRF)
+    {
+
+    }
+}
+
+
+public class RouterClient
+{
+    private static readonly string MainURL = "https://192.168.1.1/";
+
+    public HttpClient HttpClient { get; set; } = null!;
+    public CSRF CSRF { get; set; } = new CSRF();
+
+    public async Task<RouterRequestResult> EnterRouterAsync()
+    {
+        RouterClient routerClient = new RouterClient();
+        var InitResult = await InitAsync(MainURL);
+
+        var LoginResult = await LoginAsync("admin", "14905944", InitResult.CSRF, InitResult.HttpClient);
+        return new RouterRequestResult(LoginResult.HttpClient, LoginResult.CSRF);
+    }
+
+    private HttpClient getCustomHttpClient(CookieContainer cookies)
     {
         var handler = new HttpClientHandler
         {
             UseCookies = true,
-            CookieContainer = Cookies,
+            CookieContainer = cookies,
             ServerCertificateCustomValidationCallback =
-                (req, cert, chain, errors) => true
+        (req, cert, chain, errors) => true
         };
-
-        client = new HttpClient(handler);
+        return new HttpClient(handler);
     }
 
-    public async Task<string> InitAsync()
+    private void UpdateCSRF(CSRF csrf)
     {
-        var html = await client.GetStringAsync("https://192.168.1.1");
-
-        return html;
+        this.CSRF = csrf;
     }
 
-    public void PrintCookies()
-    {
-        var uri = new Uri("https://192.168.1.1/");
-
-        var cookieList = Cookies.GetCookies(uri);
-
-        foreach (Cookie c in cookieList)
-        {
-            Console.WriteLine($"{c.Name} = {c.Value}");
-        }
-    }
-}
-
-public class RouterInitResult
-{
-    public string? CsrfParam { get; set; }
-    public string? CsrfToken { get; set; }
-    public CookieContainer Cookies { get; set; } = new CookieContainer();
-    public string? Html { get; set; }
-
-    public string GetCookieHeader()
-    {
-        var cookie = Cookies.GetAllCookies()[0];
-        string cookieHeader = $"{cookie.Name}={cookie.Value}";
-        return cookieHeader;
-    }
-
-    public override string ToString()
-    {
-        return $"CsrfParam:{CsrfParam}\n"
-            + $"CsrfToken:{CsrfToken}\n"
-            + $"{GetCookieHeader()}";
-    }
-}
-
-public class RouterClient
-{
-    public async Task<RouterInitResult> InitAsync(string url)
+    private static async Task<RouterRequestResult> InitAsync(string url)
     {
         var _cookies = new CookieContainer();
 
@@ -222,10 +228,7 @@ public class RouterClient
 
         var client = new HttpClient(handler);
 
-        var result = new RouterInitResult();
-
         var html = await client.GetStringAsync(url);
-        result.Html = html;
 
         var doc = new HtmlDocument();
         doc.LoadHtml(html);
@@ -233,28 +236,29 @@ public class RouterClient
         var csrfParamNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_param']");
         var csrfTokenNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_token']");
 
-        result.CsrfParam = csrfParamNode?.GetAttributeValue("content", "");
-        result.CsrfToken = csrfTokenNode?.GetAttributeValue("content", "");
-
-        result.Cookies = _cookies;
+        string? CSRFParam = csrfParamNode?.GetAttributeValue("content", "");
+        string? CSRFToken = csrfTokenNode?.GetAttributeValue("content", "");
+        CSRF csrf = new CSRF(CSRFParam,CSRFToken);
+        var result = new RouterRequestResult(client, csrf);
+        result.Html = html;
 
         return result;
     }
 
-    public static async Task<CSRF> LoginAsync(
+    private static async Task<RouterRequestResult> LoginAsync(
     string username,
     string password,
     CSRF csrf,
     HttpClient client)
     {
-        string finalPassword = RouterAuth.BuildPassword(username, password, csrf.csrfParam!, csrf.csrfToken!);
+        string finalPassword = RouterAuth.BuildPassword(username, password, csrf.Param!, csrf.Token!);
 
         var payload = new
         {
             csrf = new
             {
-                csrf_param = csrf.csrfParam,
-                csrf_token = csrf.csrfToken
+                csrf_param = csrf.Param,
+                csrf_token = csrf.Token
             },
             data = new
             {
@@ -265,29 +269,22 @@ public class RouterClient
 
         var json = JsonSerializer.Serialize(payload);
 
-        var response = await client.PostAsync(
+        await client.PostAsync(
             "https://192.168.1.1/api/system/user_login",
             new StringContent(json, Encoding.UTF8, "application/json")
         );
 
-
-
-        //we should here return the new csrf
-        string s = await response.Content.ReadAsStringAsync();
+        string html = await client.GetStringAsync("https://192.168.1.1/html/wizard/wizard.html");
         var doc = new HtmlDocument();
-        doc.LoadHtml(s);
+        doc.LoadHtml(html);
 
         var csrfParamNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_param']");
         var csrfTokenNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_token']");
 
         CSRF newCsrf = new CSRF();
+        newCsrf.Param = csrfParamNode?.GetAttributeValue("content", "");
+        newCsrf.Token = csrfTokenNode?.GetAttributeValue("content", "");
 
-        newCsrf.csrfParam = csrfParamNode?.GetAttributeValue("content", "");
-        newCsrf.csrfToken = csrfTokenNode?.GetAttributeValue("content", "");
-
-        Console.WriteLine(newCsrf.csrfParam);
-        Console.WriteLine(newCsrf.csrfToken);
-
-        return newCsrf;
+        return new RouterRequestResult(client,newCsrf);
     }
 }
