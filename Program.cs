@@ -78,8 +78,6 @@ public static class RouterAuth
 
 public static class WlanSettings
 {
-    
-
     private static string? GetSelectedOption(string html, string id)
     {
         var doc = new HtmlDocument();
@@ -188,6 +186,17 @@ public class RouterClient
         this.CSRF = csrf;
     }
 
+    private void UpdateCSRF(HtmlDocument doc)
+    {
+        var csrfParamNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_param']");
+        var csrfTokenNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_token']");
+
+        string? CSRFParam = csrfParamNode?.GetAttributeValue("content", "");
+        string? CSRFToken = csrfTokenNode?.GetAttributeValue("content", "");
+        CSRF csrf = new CSRF(CSRFParam, CSRFToken);
+        UpdateCSRF(csrf);
+    }
+
     private async Task InitAsync(string url)
     {
         var _cookies = new CookieContainer();
@@ -207,13 +216,7 @@ public class RouterClient
         var doc = new HtmlDocument();
         doc.LoadHtml(html);
 
-        var csrfParamNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_param']");
-        var csrfTokenNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_token']");
-
-        string? CSRFParam = csrfParamNode?.GetAttributeValue("content", "");
-        string? CSRFToken = csrfTokenNode?.GetAttributeValue("content", "");
-        CSRF csrf = new CSRF(CSRFParam,CSRFToken);
-        UpdateCSRF(csrf);
+        UpdateCSRF(doc);
     }
 
     private async Task LoginAsync(string username,string password)
@@ -245,13 +248,6 @@ public class RouterClient
         var doc = new HtmlDocument();
         doc.LoadHtml(html);
 
-        var csrfParamNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_param']");
-        var csrfTokenNode = doc.DocumentNode.SelectSingleNode("//meta[@name='csrf_token']");
-
-        CSRF newCsrf = new CSRF();
-        newCsrf.Param = csrfParamNode?.GetAttributeValue("content", "");
-        newCsrf.Token = csrfTokenNode?.GetAttributeValue("content", "");
-
-        UpdateCSRF(newCsrf);
+        UpdateCSRF(doc);
     }
 }
