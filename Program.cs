@@ -3,15 +3,26 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 public partial class Program
 {
     public static async Task Main()
     {
-        RouterClient client = new RouterClient();
-        await client.EnterRouterAsync();
+        RouterClient client = await RouterClient.EnterAsync("admin", "14905944");
 
-        await client.ChangeSpeedRate(11);
+        while (true)
+        {
+            Console.Write("Enter speed rate:");
+            if (float.TryParse(Console.ReadLine(), out float rate))
+            {
+                await client.ChangeSpeedRate(rate);
+            }
+            else
+            {
+                Console.WriteLine("Not a valid float:");
+            }
+        }
     }
 }
 
@@ -110,12 +121,36 @@ public class RouterClient
     public HttpClient HttpClient { get; set; } = null!;
     public CSRF CSRF { get; set; } = new CSRF();
 
-    public async Task EnterRouterAsync()
+    private RouterClient()
     {
-        RouterClient routerClient = new RouterClient();
+
+    }
+
+    public static async Task<RouterClient> EnterAsync(string username,string password)
+    {
+        RouterClient client = new RouterClient();
+        await client.EnterRouterAsync(username,password);
+
+        _ = client.PollAsync("https://192.168.1.1/api/system/heartbeat");
+
+        return client;
+    }
+
+    public async Task EnterRouterAsync(string username,string password)
+    {
         await InitAsync(MainURL);
 
-        await LoginAsync("admin", "14905944");
+        await LoginAsync(username, password);
+    }
+
+    private async Task PollAsync(string url)
+    {
+        while (true)
+        {
+            _ = HttpClient.GetAsync(url);
+    
+            await Task.Delay(5000);
+        }
     }
 
     public async Task ChangeSpeedRate(float Rate)
@@ -166,19 +201,40 @@ public class RouterClient
 
         string responseBody = await response.Content.ReadAsStringAsync();
 
-        Console.WriteLine(responseBody);
+        var apiResponse = ParseResponse(responseBody);
+
+        UpdateCSRF(apiResponse.CSRF);
+
+        Console.WriteLine("succeeded: " + apiResponse.Success);
     }
 
-    private HttpClient getCustomHttpClient(CookieContainer cookies)
+    private class ApiResponse
     {
-        var handler = new HttpClientHandler
+        public CSRF CSRF { get; set; } = null!;
+        public bool Success { get; set; }
+    }
+
+    private static ApiResponse ParseResponse(string response)
+    {
+        var match = Regex.Match(response, @"\{.*\}");
+
+        if (!match.Success)
+            return null!;
+
+        string json = match.Value;
+
+        using JsonDocument doc = JsonDocument.Parse(json);
+
+        var root = doc.RootElement;
+
+        var param = root.GetProperty("csrf_param").GetString();
+        var token = root.GetProperty("csrf_token").GetString();
+
+        return new ApiResponse
         {
-            UseCookies = true,
-            CookieContainer = cookies,
-            ServerCertificateCustomValidationCallback =
-        (req, cert, chain, errors) => true
+            CSRF = new CSRF(param, token),
+            Success = root.GetProperty("errcode").GetInt32() == 0
         };
-        return new HttpClient(handler);
     }
 
     private void UpdateCSRF(CSRF csrf)
