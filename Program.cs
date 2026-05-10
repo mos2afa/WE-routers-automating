@@ -11,18 +11,30 @@ public partial class Program
     {
         RouterClient client = await RouterClient.EnterAsync("admin", "14905944");
 
-        while (true)
-        {
-            Console.Write("Enter speed rate:");
-            if (float.TryParse(Console.ReadLine(), out float rate))
-            {
-                await client.ChangeSpeedRate(rate);
-            }
-            else
-            {
-                Console.WriteLine("Not a valid float:");
-            }
-        }
+        var wlanBasicSettings = await client.GetWlanBasicSettings();
+        Console.WriteLine(wlanBasicSettings);
+
+        wlanBasicSettings.Enable2G = true;
+
+        await client.UpdateWlanBasicSettings(wlanBasicSettings);
+
+        wlanBasicSettings = await client.GetWlanBasicSettings();
+        Console.WriteLine(wlanBasicSettings);
+
+
+        //await client.Toggle2Ghz(true);
+        //while (true)
+        //{
+        //    Console.Write("Enter speed rate:");
+        //    if (float.TryParse(Console.ReadLine(), out float rate))
+        //    {
+        //        await client.ChangeSpeedRate(rate);
+        //    }
+        //    else
+        //    {
+        //        Console.WriteLine("Not a valid float:");
+        //    }
+        //}
     }
 }
 
@@ -126,6 +138,73 @@ public class RouterClient
 
     }
 
+    public async Task UpdateWlanBasicSettings(WlanBasicSettings wlanBasicSettings)
+    {
+        string endpoint = "https://192.168.1.1/api/ntwk/wlanradio";
+        var payload = new
+        {
+            csrf = new
+            {
+                csrf_param = CSRF.Param,
+                csrf_token = CSRF.Token
+            },
+            data = new
+            {
+                Enable5G = wlanBasicSettings.Enable5G,
+                EnableBSD = wlanBasicSettings.EnableBSD,
+                Enable2G = wlanBasicSettings.Enable2G
+            }
+        };
+
+        string json = JsonSerializer.Serialize(payload);
+
+        var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        var response = await HttpClient.PostAsync(endpoint, content);
+    }
+
+    public class WlanBasicSettings
+    {
+        public WlanBasicSettings(bool enable5G, bool enableBSD, bool enable2G)
+        {
+            Enable5G = enable5G;
+            EnableBSD = enableBSD;
+            Enable2G = enable2G;
+        }
+
+        public bool Enable5G { get; set; }
+        public bool EnableBSD { get; set; }
+        public bool Enable2G { get; set; }
+
+        public override string ToString()
+        {
+            return $"Enable 5G: {Enable5G}\nEnable BSD: {EnableBSD}\nEnable 2G: {Enable2G}";
+        }
+    }
+
+    public async Task<WlanBasicSettings> GetWlanBasicSettings()
+    {
+        string endpoint = "https://192.168.1.1/api/ntwk/wlanradio";
+
+        string response = await HttpClient.GetStringAsync(endpoint);
+        var match = Regex.Match(response, @"\{.*\}");
+
+        if (!match.Success)
+            return null!;
+
+        string json = match.Value;
+
+        using JsonDocument doc = JsonDocument.Parse(json);
+
+        var root = doc.RootElement;
+
+        bool Enable5G = root.GetProperty("Enable5G").GetBoolean();
+        bool EnableBSD = root.GetProperty("EnableBSD").GetBoolean();
+        bool Enable2G = root.GetProperty("Enable2G").GetBoolean();
+
+        return new WlanBasicSettings(Enable5G, EnableBSD, Enable2G);
+    }
+
     public static async Task<RouterClient> EnterAsync(string username,string password)
     {
         RouterClient client = new RouterClient();
@@ -134,6 +213,23 @@ public class RouterClient
         _ = client.PollAsync("https://192.168.1.1/api/system/heartbeat");
 
         return client;
+    }
+
+    public async Task Reboot()
+    {
+        string endpoint = "https://192.168.1.1/api/service/reboot.cgi";
+
+        var payload = new
+        {
+            csrf_param = CSRF.Param,
+            csrf_token = CSRF.Token
+        };
+
+        string json = JsonSerializer.Serialize(payload);
+
+        var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        await HttpClient.PostAsync(endpoint, content);
     }
 
     public async Task EnterRouterAsync(string username,string password)
