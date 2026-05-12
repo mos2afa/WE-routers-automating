@@ -11,30 +11,11 @@ public partial class Program
     {
         RouterClient client = await RouterClient.EnterAsync("admin", "14905944");
 
-        var wlanBasicSettings = await client.GetWlanBasicSettings();
-        Console.WriteLine(wlanBasicSettings);
-
-        wlanBasicSettings.Enable2G = true;
-
-        await client.UpdateWlanBasicSettings(wlanBasicSettings);
-
-        wlanBasicSettings = await client.GetWlanBasicSettings();
-        Console.WriteLine(wlanBasicSettings);
-
-
-        //await client.Toggle2Ghz(true);
-        //while (true)
-        //{
-        //    Console.Write("Enter speed rate:");
-        //    if (float.TryParse(Console.ReadLine(), out float rate))
-        //    {
-        //        await client.ChangeSpeedRate(rate);
-        //    }
-        //    else
-        //    {
-        //        Console.WriteLine("Not a valid float:");
-        //    }
-        //}
+        var hostInfo = await client.GetDevicesInfoAsync();
+        foreach (var item in hostInfo.Where(i => i.WlanActive || i.Active || i.Active46 || i.V6Active))
+        {
+            Console.WriteLine(item);
+        }
     }
 }
 
@@ -130,7 +111,7 @@ public class RouterClient
 {
     private static readonly string MainURL = "https://192.168.1.1/";
 
-    public HttpClient HttpClient { get; set; } = null!;
+    private HttpClient _httpClient { get; set; } = null!;
     public CSRF CSRF { get; set; } = new CSRF();
 
     private RouterClient()
@@ -160,7 +141,7 @@ public class RouterClient
 
         var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-        var response = await HttpClient.PostAsync(endpoint, content);
+        var response = await _httpClient.PostAsync(endpoint, content);
     }
 
     public class WlanBasicSettings
@@ -186,7 +167,7 @@ public class RouterClient
     {
         string endpoint = "https://192.168.1.1/api/ntwk/wlanradio";
 
-        string response = await HttpClient.GetStringAsync(endpoint);
+        string response = await _httpClient.GetStringAsync(endpoint);
         var match = Regex.Match(response, @"\{.*\}");
 
         if (!match.Success)
@@ -229,7 +210,7 @@ public class RouterClient
 
         var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-        await HttpClient.PostAsync(endpoint, content);
+        await _httpClient.PostAsync(endpoint, content);
     }
 
     public async Task EnterRouterAsync(string username,string password)
@@ -243,7 +224,7 @@ public class RouterClient
     {
         while (true)
         {
-            _ = HttpClient.GetAsync(url);
+            _ = _httpClient.GetAsync(url);
     
             await Task.Delay(5000);
         }
@@ -293,7 +274,7 @@ public class RouterClient
 
         var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-        var response = await HttpClient.PostAsync(url, content);
+        var response = await _httpClient.PostAsync(url, content);
 
         string responseBody = await response.Content.ReadAsStringAsync();
 
@@ -361,9 +342,9 @@ public class RouterClient
                 (req, cert, chain, errors) => true
         };
 
-        HttpClient = new HttpClient(handler);
+        _httpClient = new HttpClient(handler);
 
-        var html = await HttpClient.GetStringAsync(url);
+        var html = await _httpClient.GetStringAsync(url);
 
         var doc = new HtmlDocument();
         doc.LoadHtml(html);
@@ -391,15 +372,53 @@ public class RouterClient
 
         var json = JsonSerializer.Serialize(payload);
 
-        await HttpClient.PostAsync(
+        await _httpClient.PostAsync(
             "https://192.168.1.1/api/system/user_login",
             new StringContent(json, Encoding.UTF8, "application/json")
         );
 
-        string html = await HttpClient.GetStringAsync("https://192.168.1.1/html/wizard/wizard.html");
+        string html = await _httpClient.GetStringAsync("https://192.168.1.1/html/wizard/wizard.html");
         var doc = new HtmlDocument();
         doc.LoadHtml(html);
 
         UpdateCSRF(doc);
+    }
+
+    public async Task<List<NetworkStats>> GetWifiInfoAsync()
+    {
+        var url = "https://192.168.1.1/api/ntwk/wifi_info";
+
+        var response = await _httpClient.GetStringAsync(url);
+
+        string json = trimResponseToValidJsonString(response);
+
+        var result = JsonSerializer.Deserialize<List<NetworkStats>>(json);
+
+        return result ?? new List<NetworkStats>();
+    }
+
+    private string trimResponseToValidJsonString(string response)
+    {
+        int startIndex = response.IndexOf('[');
+        int endIndex = response.LastIndexOf(']');
+
+        if (startIndex == -1 || endIndex == -1)
+            throw new Exception("Invalid API response");
+
+        string json = response.Substring(startIndex, endIndex - startIndex + 1);
+        return json;
+    }
+
+    public async Task<List<HostInfo>> GetDevicesInfoAsync()
+    {
+        var url = "https://192.168.1.1/api/system/HostInfo";
+
+        var response = await _httpClient.GetStringAsync(url);
+
+        string json = trimResponseToValidJsonString(response);
+
+        var result = JsonSerializer.Deserialize<List<HostInfo>>(json);
+
+        return result ?? new List<HostInfo>();
     }
 }
