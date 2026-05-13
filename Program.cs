@@ -3,19 +3,17 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
+namespace Cracking_My_Router;
 public partial class Program
 {
     public static async Task Main()
     {
         RouterClient client = await RouterClient.EnterAsync("admin", "14905944");
 
-        var hostInfo = await client.GetDevicesInfoAsync();
-        foreach (var item in hostInfo.Where(i => i.WlanActive || i.Active || i.Active46 || i.V6Active))
-        {
-            Console.WriteLine(item);
-        }
+        await client.ChangeSpeedRate(2);
     }
 }
 
@@ -28,7 +26,10 @@ public class CSRF
     }
     public CSRF() { }
 
+    [JsonPropertyName("csrf_param")]
     public string? Param { get; set; }
+
+    [JsonPropertyName("csrf_token")]
     public string? Token { get; set; }
 
     public override string ToString()
@@ -80,33 +81,6 @@ public static class RouterAuth
     }
 }
 
-public static class WlanSettings
-{
-    private static string? GetSelectedOption(string html, string id)
-    {
-        var doc = new HtmlDocument();
-        doc.LoadHtml(html);
-
-        return doc.GetElementbyId(id)?
-            .SelectSingleNode(".//option[@selected]")?
-            .InnerText
-            .Trim();
-    }
-
-    public static List<string> GetOptions(string html, string id)
-    {
-        var doc = new HtmlDocument();
-        doc.LoadHtml(html);
-    
-        return doc.GetElementbyId(id)?
-            .SelectNodes(".//option")?
-            .Select(o => o.InnerText.Trim())
-            .ToList()
-            ?? new List<string>();
-    }
-
-}
-
 public class RouterClient
 {
     private static readonly string MainURL = "https://192.168.1.1/";
@@ -124,11 +98,7 @@ public class RouterClient
         string endpoint = "https://192.168.1.1/api/ntwk/wlanradio";
         var payload = new
         {
-            csrf = new
-            {
-                csrf_param = CSRF.Param,
-                csrf_token = CSRF.Token
-            },
+            csrf = CSRF,
             data = new
             {
                 Enable5G = wlanBasicSettings.Enable5G,
@@ -144,25 +114,7 @@ public class RouterClient
         var response = await _httpClient.PostAsync(endpoint, content);
     }
 
-    public class WlanBasicSettings
-    {
-        public WlanBasicSettings(bool enable5G, bool enableBSD, bool enable2G)
-        {
-            Enable5G = enable5G;
-            EnableBSD = enableBSD;
-            Enable2G = enable2G;
-        }
-
-        public bool Enable5G { get; set; }
-        public bool EnableBSD { get; set; }
-        public bool Enable2G { get; set; }
-
-        public override string ToString()
-        {
-            return $"Enable 5G: {Enable5G}\nEnable BSD: {EnableBSD}\nEnable 2G: {Enable2G}";
-        }
-    }
-
+    
     public async Task<WlanBasicSettings> GetWlanBasicSettings()
     {
         string endpoint = "https://192.168.1.1/api/ntwk/wlanradio";
@@ -200,13 +152,7 @@ public class RouterClient
     {
         string endpoint = "https://192.168.1.1/api/service/reboot.cgi";
 
-        var payload = new
-        {
-            csrf_param = CSRF.Param,
-            csrf_token = CSRF.Token
-        };
-
-        string json = JsonSerializer.Serialize(payload);
+        string json = JsonSerializer.Serialize(CSRF);
 
         var content = new StringContent(json, Encoding.UTF8, "application/json");
 
@@ -236,11 +182,7 @@ public class RouterClient
 
         var obj = new
         {
-            csrf = new
-            {
-                csrf_param = CSRF.Param,
-                csrf_token = CSRF.Token
-            },
+            csrf = CSRF,
             action = "SendSettings",
             data = new
             {
@@ -281,8 +223,6 @@ public class RouterClient
         var apiResponse = ParseResponse(responseBody);
 
         UpdateCSRF(apiResponse.CSRF);
-
-        Console.WriteLine("succeeded: " + apiResponse.Success);
     }
 
     private class ApiResponse
@@ -358,11 +298,7 @@ public class RouterClient
 
         var payload = new
         {
-            csrf = new
-            {
-                csrf_param = CSRF.Param,
-                csrf_token = CSRF.Token
-            },
+            csrf = CSRF,
             data = new
             {
                 UserName = username,
