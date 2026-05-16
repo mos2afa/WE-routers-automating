@@ -12,6 +12,12 @@ public class RouterClient
     private HttpClient _httpClient { get; set; } = null!;
     public CSRF CSRF { get; set; } = new CSRF();
 
+
+
+    // Cached Info
+    public List<WlanFilter> WlanFilters { get; set; } = null!;
+    public List<DeviceInfo> DevicesInfo { get; set; } = null!;
+
     private RouterClient()
     {
 
@@ -68,6 +74,9 @@ public class RouterClient
         await client.EnterRouterAsync(username, password);
 
         _ = client.PollAsync("https://192.168.1.1/api/system/heartbeat");
+
+        client.WlanFilters = await client.GetWlanFiltersAsync();
+        client.DevicesInfo = await client.GetDevicesInfoAsync();
 
         return client;
     }
@@ -151,7 +160,7 @@ public class RouterClient
 
     private class ApiResponse
     {
-        public CSRF CSRF { get; set; } = null!;
+        public CSRF CSRF { get; set; } = new CSRF();
         public bool Success { get; set; }
     }
 
@@ -257,10 +266,27 @@ public class RouterClient
         return result ?? new List<NetworkStats>();
     }
 
-    private string trimResponseToValidJsonString(string response)
+    enum enResponseType
     {
-        int startIndex = response.IndexOf('[');
-        int endIndex = response.LastIndexOf(']');
+        Array,
+        Object
+    }
+
+    private string trimResponseToValidJsonString(string response,enResponseType responseType = enResponseType.Array)
+    {
+        int startIndex = -1;
+        int endIndex = -1;
+        if (responseType == enResponseType.Array)
+        {
+            startIndex = response.IndexOf('[');
+            endIndex = response.LastIndexOf(']');
+        }
+        else if(responseType == enResponseType.Object)
+        {
+            startIndex = response.IndexOf('{');
+            endIndex = response.LastIndexOf('}');
+        }
+        
 
         if (startIndex == -1 || endIndex == -1)
             throw new Exception("Invalid API response");
@@ -269,7 +295,7 @@ public class RouterClient
         return json;
     }
 
-    public async Task<List<HostInfo>> GetDevicesInfoAsync()
+    public async Task<List<DeviceInfo>> GetDevicesInfoAsync()
     {
         var url = "https://192.168.1.1/api/system/HostInfo";
 
@@ -277,8 +303,70 @@ public class RouterClient
 
         string json = trimResponseToValidJsonString(response);
 
-        var result = JsonSerializer.Deserialize<List<HostInfo>>(json);
+        var result = JsonSerializer.Deserialize<List<DeviceInfo>>(json);
 
-        return result ?? new List<HostInfo>();
+        return result ?? new List<DeviceInfo>();
+    }
+    public async Task<List<WlanFilter>> GetWlanFiltersAsync()
+    {
+        var url = "https://192.168.1.1/api/ntwk/wlanfilterone";
+
+        var response = await _httpClient.GetAsync(url);
+
+        response.EnsureSuccessStatusCode();
+
+        var json = trimResponseToValidJsonString( await response.Content.ReadAsStringAsync() );
+
+        var options = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        };
+
+        return JsonSerializer.Deserialize<List<WlanFilter>>(json, options)!;
+    }
+
+    public async Task<bool> UpdateMacFilterAsync(string wlanId,
+        UpdateWlanFilterDto dto)
+    {
+        string FrequencyBand = this.WlanFilters.First(w => w.ID == wlanId).FrequencyBand;
+        var payload = new
+        {
+            csrf = CSRF,
+            data = new
+            {
+                ID = wlanId,
+                FrequencyBand = FrequencyBand,
+                MACAddressControlEnabled = dto.MACAddressControlEnabled,
+                MacFilterPolicy = dto.MacFilterPolicy,
+
+                MacFilters = dto.MacFilters
+            }
+        };
+
+        
+
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = null
+        };
+
+        var json = JsonSerializer.Serialize(payload, options);
+
+        var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        var response = await _httpClient.PostAsync(
+            "https://192.168.1.1/api/ntwk/wlanfilterone",
+            content);
+
+        var responseJson = await response.Content.ReadAsStringAsync();
+        responseJson = trimResponseToValidJsonString(responseJson,enResponseType.Object);
+
+        response.EnsureSuccessStatusCode();
+
+        var apiResponse = ParseResponse(responseJson);
+
+        UpdateCSRF(apiResponse!.CSRF);
+
+        return apiResponse.Success;
     }
 }

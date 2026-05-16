@@ -8,7 +8,7 @@ public class Ipv6AddressInfo
     public string Ipv6Addr { get; set; }
 }
 
-public class HostInfo
+public class DeviceInfo
 {
     [JsonPropertyName("Active")]
     public bool Active { get; set; }
