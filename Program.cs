@@ -8,17 +8,6 @@ public partial class Program
 
         var devicesInfo = client.DevicesInfo;
 
-        UpdateWlanFilterDto dto = new UpdateWlanFilterDto()
-        {
-            MacFilterPolicy = WlanFilter.enMacFilterPolicy.DisallowSpecific,
-            MacFilters = new List<MacAddressItem>() { new MacAddressItem()
-            {
-                MACAddress = devicesInfo.First(d => d.ActualName == "my-phone").MACAddress,
-            } }
-        };
-
-        var success = await client.UpdateMacFilterAsync("InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.",dto);
-
-        Console.WriteLine(success);
+        devicesInfo.Where(i=>i.isActive()).PrintAll();
     }
 }

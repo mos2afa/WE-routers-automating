@@ -71,7 +71,9 @@ public class RouterClient
     public static async Task<RouterClient> EnterAsync(string username, string password)
     {
         RouterClient client = new RouterClient();
-        await client.EnterRouterAsync(username, password);
+
+        await client.InitAsync(MainURL);
+        await client.LoginAsync(username, password);
 
         _ = client.PollAsync("https://192.168.1.1/api/system/heartbeat");
 
@@ -90,13 +92,6 @@ public class RouterClient
         var content = new StringContent(json, Encoding.UTF8, "application/json");
 
         await _httpClient.PostAsync(endpoint, content);
-    }
-
-    public async Task EnterRouterAsync(string username, string password)
-    {
-        await InitAsync(MainURL);
-
-        await LoginAsync(username, password);
     }
 
     private async Task PollAsync(string url)

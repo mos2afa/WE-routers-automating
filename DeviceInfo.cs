@@ -79,6 +79,11 @@ public class DeviceInfo
     [JsonPropertyName("VendorClassID")]
     public string VendorClassID { get; set; }
 
+    public bool isActive()
+    {
+        return Active || Active46 || V6Active || WlanActive;
+    }
+
     public override string ToString()
     {
         return $@"HostName: {HostName}, IPAddress: {IPAddress}, MACAddress: {MACAddress}, Active: {Active},
@@ -91,4 +96,23 @@ public class DeviceInfo
                 Active46: {Active46}, V6Active: {V6Active}, IconType: {IconType},
                 VendorClassID: {VendorClassID}" + "\n";
     }
+}
+public static class DeviceInfoExtensions
+{
+    public static void PrintAll(this IEnumerable<DeviceInfo> devicesInfo)
+    {
+        Console.WriteLine($"====================== {devicesInfo.Count():00} devices ========================");
+        foreach (var i in devicesInfo)
+        {
+            string s = 
+$@" --------------------------------------------------------
+ | Host Name   : {i.HostName}
+ | IP Address  : {i.IPAddress}
+ | MAC Address : {i.MACAddress}
+ | Actual Name : {i.ActualName}
+ | Active      : {i.isActive()}";
+            Console.WriteLine(s);
+        }
+        Console.WriteLine("==========================================================");
+    } 
 }
