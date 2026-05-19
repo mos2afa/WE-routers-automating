@@ -45,6 +45,24 @@ public class RouterClient
     }
 
 
+    /// <returns>true if succeeded, otherwise false</returns>
+    public async Task<bool> BackupSettings(string filePath)
+    {
+        try
+        {
+            string url = "https://192.168.1.1/api/system/downloadcfg";
+
+            var bytes = await _httpClient.GetByteArrayAsync(url);
+
+            File.WriteAllBytes(filePath, bytes);
+
+            return true;
+        }catch
+        {
+            return false;
+        }
+    }
+
     public async Task<WlanBasicSettings> GetWlanBasicSettings()
     {
         string endpoint = "https://192.168.1.1/api/ntwk/wlanradio";

@@ -6,8 +6,7 @@ public partial class Program
     {
         RouterClient client = await RouterClient.EnterAsync("admin", "14905944");
 
-        var devicesInfo = client.DevicesInfo;
-
-        devicesInfo.Where(i=>i.isActive()).PrintAll();
+        bool success = await client.BackupSettings("E:\\RouterSettings\\RouterConf.conf");
+        Console.WriteLine(success);
     }
 }
