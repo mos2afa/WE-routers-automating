@@ -1,5 +1,6 @@
 ﻿using HtmlAgilityPack;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,12 +12,6 @@ public class RouterClient
 
     private HttpClient _httpClient { get; set; } = null!;
     public CSRF CSRF { get; set; } = new CSRF();
-
-
-
-    // Cached Info
-    public List<WlanFilter> WlanFilters { get; set; } = null!;
-    public List<DeviceInfo> DevicesInfo { get; set; } = null!;
 
     private RouterClient()
     {
@@ -63,6 +58,45 @@ public class RouterClient
         }
     }
 
+    /// <returns>true if succeeded, otherwise false</returns>
+    public async Task<bool> RestoreSettings(string filePath)
+    {
+        string url = "https://192.168.1.1/html/uploadconfigfile.cgi";
+    
+        string boundary = "----WebKitFormBoundaryVlsWTwhcmpV0g5f7";
+        string fileName = Path.GetFileName(filePath);
+
+        var headerBuilder = new StringBuilder();
+        headerBuilder.Append($"--{boundary}\r\n");
+        headerBuilder.Append("Content-Disposition: form-data; name=\"csrf_token\"\r\n\r\n");
+        headerBuilder.Append($"csrf:{CSRF.Param}{CSRF.Token}\r\n");
+        headerBuilder.Append($"--{boundary}\r\n");
+        headerBuilder.Append($"Content-Disposition: form-data; name=\"configurefilename\"; filename=\"{fileName}\"\r\n");
+        headerBuilder.Append("Content-Type: application/octet-stream\r\n\r\n");
+
+        var footerBuilder = new StringBuilder();
+        footerBuilder.Append("\r\n");
+        footerBuilder.Append($"--{boundary}--\r\n");
+
+        byte[] headerBytes = Encoding.UTF8.GetBytes(headerBuilder.ToString());
+        byte[] fileBytes = await File.ReadAllBytesAsync(filePath);
+        byte[] footerBytes = Encoding.UTF8.GetBytes(footerBuilder.ToString());
+
+        byte[] fullPayload = new byte[headerBytes.Length + fileBytes.Length + footerBytes.Length];
+        System.Buffer.BlockCopy(headerBytes, 0, fullPayload, 0, headerBytes.Length);
+        System.Buffer.BlockCopy(fileBytes, 0, fullPayload, headerBytes.Length, fileBytes.Length);
+        System.Buffer.BlockCopy(footerBytes, 0, fullPayload, headerBytes.Length + fileBytes.Length, footerBytes.Length);
+
+        using var content = new ByteArrayContent(fullPayload);
+        content.Headers.Clear();
+        content.Headers.TryAddWithoutValidation("Content-Type", $"multipart/form-data; boundary={boundary}");
+
+        var response = await _httpClient.PostAsync(url, content);
+        string rawResponse = await response.Content.ReadAsStringAsync();
+
+        return OperationResponse.FromString(rawResponse).Success;
+    }
+
     public async Task<WlanBasicSettings> GetWlanBasicSettings()
     {
         string endpoint = "https://192.168.1.1/api/ntwk/wlanradio";
@@ -95,9 +129,6 @@ public class RouterClient
 
         _ = client.PollAsync("https://192.168.1.1/api/system/heartbeat");
 
-        client.WlanFilters = await client.GetWlanFiltersAsync();
-        client.DevicesInfo = await client.GetDevicesInfoAsync();
-
         return client;
     }
 
@@ -122,7 +153,7 @@ public class RouterClient
         }
     }
 
-    public async Task ChangeSpeedRate(float Rate)
+    public async Task<bool> ChangeSpeedRate(float Rate)
     {
         string url = "https://192.168.1.1/api/ntwk/WlanBasic?showpass=false";
 
@@ -166,38 +197,10 @@ public class RouterClient
 
         string responseBody = await response.Content.ReadAsStringAsync();
 
-        var apiResponse = ParseResponse(responseBody);
+        var operationResponse = OperationResponse.FromString(responseBody);
 
-        UpdateCSRF(apiResponse.CSRF);
-    }
-
-    private class ApiResponse
-    {
-        public CSRF CSRF { get; set; } = new CSRF();
-        public bool Success { get; set; }
-    }
-
-    private static ApiResponse ParseResponse(string response)
-    {
-        var match = Regex.Match(response, @"\{.*\}");
-
-        if (!match.Success)
-            return null!;
-
-        string json = match.Value;
-
-        using JsonDocument doc = JsonDocument.Parse(json);
-
-        var root = doc.RootElement;
-
-        var param = root.GetProperty("csrf_param").GetString();
-        var token = root.GetProperty("csrf_token").GetString();
-
-        return new ApiResponse
-        {
-            CSRF = new CSRF(param, token),
-            Success = root.GetProperty("errcode").GetInt32() == 0
-        };
+        UpdateCSRF(operationResponse.NewCSRF);
+        return operationResponse.Success;
     }
 
     private void UpdateCSRF(CSRF csrf)
@@ -341,7 +344,7 @@ public class RouterClient
     public async Task<bool> UpdateMacFilterAsync(string wlanId,
         UpdateWlanFilterDto dto)
     {
-        string FrequencyBand = this.WlanFilters.First(w => w.ID == wlanId).FrequencyBand;
+        string FrequencyBand = (await this.GetWlanFiltersAsync()).First(w => w.ID == wlanId).FrequencyBand;
         var payload = new
         {
             csrf = CSRF,
@@ -355,8 +358,6 @@ public class RouterClient
                 MacFilters = dto.MacFilters
             }
         };
-
-        
 
         var options = new JsonSerializerOptions
         {
@@ -376,10 +377,10 @@ public class RouterClient
 
         response.EnsureSuccessStatusCode();
 
-        var apiResponse = ParseResponse(responseJson);
+        var operationResponse = OperationResponse.FromString(responseJson);
 
-        UpdateCSRF(apiResponse!.CSRF);
+        UpdateCSRF(operationResponse!.NewCSRF);
 
-        return apiResponse.Success;
+        return operationResponse.Success;
     }
 }
