@@ -6,7 +6,7 @@ public partial class Program
     {
         RouterClient client = await RouterClient.EnterAsync("admin", "14905944");
 
-        var WifiInfo = await client.DevicesInfo.GetActive();
-        WifiInfo.PrintAll();
+        var success = await client.DeviceManagment.RestoreSettingsFromFile("E:\\RouterSettings\\RouterConf.conf");
+        Console.WriteLine(success);
     }
 }

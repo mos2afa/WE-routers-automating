@@ -11,15 +11,19 @@ public class DeviceManagmentSection
         _session = session;
     }
 
-    public async Task Reboot()
+    /// <returns>true if succeeded, otherwise false</returns>
+    public async Task<bool> Reboot()
     {
-        string endpoint = "https://192.168.1.1/api/service/reboot.cgi";
+        string url = "https://192.168.1.1/api/service/reboot.cgi";
 
         string json = JsonSerializer.Serialize(_session.CSRF);
 
         var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-        await _session.HttpClient.PostAsync(endpoint, content);
+        var response = await _session.HttpClient.PostAsync(url, content);
+        string rawResponse = await response.Content.ReadAsStringAsync();
+
+        return OperationResponse.FromString(rawResponse).Success;
     }
 
     /// <returns>true if succeeded, otherwise false</returns>
@@ -42,7 +46,7 @@ public class DeviceManagmentSection
     }
 
     /// <returns>true if succeeded, otherwise false</returns>
-    public async Task<bool> RestoreSettings(string filePath)
+    public async Task<bool> RestoreSettingsFromFile(string filePath)
     {
         string url = "https://192.168.1.1/html/uploadconfigfile.cgi";
         var CSRF = _session.CSRF;
@@ -74,6 +78,21 @@ public class DeviceManagmentSection
         using var content = new ByteArrayContent(fullPayload);
         content.Headers.Clear();
         content.Headers.TryAddWithoutValidation("Content-Type", $"multipart/form-data; boundary={boundary}");
+
+        var response = await _session.HttpClient.PostAsync(url, content);
+        string rawResponse = await response.Content.ReadAsStringAsync();
+
+        return OperationResponse.FromString(rawResponse).Success;
+    }
+
+    /// <returns>true if succeeded, otherwise false</returns>
+    public async Task<bool> RestoreDefaults()
+    {
+        string url = "https://192.168.1.1/api/service/restoredefcfg.cgi";
+
+        string json = JsonSerializer.Serialize(_session.CSRF);
+
+        var content = new StringContent(json, Encoding.UTF8, "application/json");
 
         var response = await _session.HttpClient.PostAsync(url, content);
         string rawResponse = await response.Content.ReadAsStringAsync();
