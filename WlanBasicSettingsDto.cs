@@ -1,7 +1,8 @@
-﻿namespace Cracking_My_Router;
-public class WlanBasicSettings
+﻿
+namespace Cracking_My_Router;
+public class WlanBasicSettingsDto
 {
-    public WlanBasicSettings(bool enable5G, bool enableBSD, bool enable2G)
+    public WlanBasicSettingsDto(bool enable5G, bool enableBSD, bool enable2G)
     {
         Enable5G = enable5G;
         EnableBSD = enableBSD;

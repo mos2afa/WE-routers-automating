@@ -1,6 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 
-public class NetworkStats
+public class WlanStatistic
 {
     [JsonPropertyName("receivebytes")]
     public long ReceiveBytes { get; set; }
