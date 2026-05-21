@@ -4,7 +4,7 @@ public partial class Program
 {
     public static async Task Main()
     {
-        RouterClient client = await RouterClient.EnterAsync("admin", "14905944");
+        RouterClient client = await RouterClient.EnterAsync("admin", "router.open()");
         
         var logs = await client.Logs.GetAllAsync();
         logs.PrintAll();

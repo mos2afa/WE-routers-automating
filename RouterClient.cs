@@ -9,35 +9,40 @@ public class RouterClient
 
     private readonly RouterSession _session;
 
-    // sections
-    public DeviceManagmentSection DeviceManagment { get; private set; } = null!;
-    public WlanStatisticsSection WlanStatistics { get; private set; } = null!;
-    public WlanBasicSettingsSection WlanBasicSettings { get; private set; } = null!;
-    public WlanFilteringDevicesSection WlanFilteringDevices { get; private set; } = null!;
-    public DevicesInfoSection DevicesInfo { get; private set; } = null!;
-    public SpeedRateSection SpeedRate { get; private set; } = null!;
-    public LogsSection Logs { get; private set; } = null!;
+    // Sections
+    public DeviceManagmentSection DeviceManagment { get; private set; }
+    public WlanStatisticsSection WlanStatistics { get; private set; }
+    public WlanBasicSettingsSection WlanBasicSettings { get; private set; }
+    public WlanFilteringDevicesSection WlanFilteringDevices { get; private set; }
+    public DevicesInfoSection DevicesInfo { get; private set; }
+    public SpeedRateSection SpeedRate { get; private set; }
+    public LogsSection Logs { get; private set; }
 
     private RouterClient()
     {
         _session = new RouterSession();
+
+        DeviceManagment = new DeviceManagmentSection(_session);
+        WlanStatistics = new WlanStatisticsSection(_session);
+        WlanBasicSettings = new WlanBasicSettingsSection(_session);
+        WlanFilteringDevices = new WlanFilteringDevicesSection(_session);
+        DevicesInfo = new DevicesInfoSection(_session);
+        SpeedRate = new SpeedRateSection(_session);
+        Logs = new LogsSection(_session);
     }
 
+    /// <returns>A new object having a valid session</returns>
+    /// <exception cref="ArgumentException"></exception>
     public static async Task<RouterClient> EnterAsync(string username, string password)
     {
         RouterClient client = new RouterClient();
 
         var doc = await client.GetMainPage(MainURL);
         client._session.UpdateCSRF(doc);
-        await client.LoginAsync(username, password);
+        var successLogin = await client.LoginAsync(username, password);
 
-        client.DeviceManagment = new DeviceManagmentSection(client._session);
-        client.WlanStatistics = new WlanStatisticsSection(client._session);
-        client.WlanBasicSettings = new WlanBasicSettingsSection(client._session);
-        client.WlanFilteringDevices = new WlanFilteringDevicesSection(client._session);
-        client.DevicesInfo = new DevicesInfoSection(client._session);
-        client.SpeedRate = new SpeedRateSection(client._session);
-        client.Logs = new LogsSection(client._session);
+        if (!successLogin)
+            throw new ArgumentException("Username or password is invalid");
 
         _ = client._session.HeartbeatEvery(TimeSpan.FromSeconds(5));
 
@@ -53,7 +58,8 @@ public class RouterClient
         return doc;
     }
 
-    private async Task LoginAsync(string username, string password)
+    /// <returns>true if succeeded, otherwise false</returns>
+    private async Task<bool> LoginAsync(string username, string password)
     {
         string finalPassword = RouterAuth.BuildPassword(username, password, _session.CSRF);
 
@@ -69,15 +75,21 @@ public class RouterClient
 
         var json = JsonSerializer.Serialize(payload);
 
-        await _session.HttpClient.PostAsync(
+        var response = await _session.HttpClient.PostAsync(
             "https://192.168.1.1/api/system/user_login",
             new StringContent(json, Encoding.UTF8, "application/json")
         );
 
-        string html = await _session.HttpClient.GetStringAsync("https://192.168.1.1/html/wizard/wizard.html");
-        var doc = new HtmlDocument();
-        doc.LoadHtml(html);
+        string rawResponse = await response.Content.ReadAsStringAsync();
 
-        _session.UpdateCSRF(doc);
+        var jsonDocument = Helper.trimResponseToJsonDocument(rawResponse, Helper.enResponseType.Object);
+
+        string errorCategory = jsonDocument.RootElement.GetProperty("errorCategory").GetString()!;
+
+        string html = await _session.HttpClient.GetStringAsync("https://192.168.1.1/html/wizard/wizard.html");
+
+        _session.UpdateCSRF(html);
+
+        return errorCategory == "ok";
     }
 }

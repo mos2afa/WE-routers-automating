@@ -46,4 +46,10 @@ public class RouterSession
         CSRF csrf = new CSRF(CSRFParam, CSRFToken);
         UpdateCSRF(csrf);
     }
+    public void UpdateCSRF(string html)
+    {
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+        UpdateCSRF(doc);
+    }
 }

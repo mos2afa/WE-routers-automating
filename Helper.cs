@@ -1,4 +1,6 @@
-﻿namespace Cracking_My_Router;
+﻿using System.Text.Json;
+
+namespace Cracking_My_Router;
 public static class Helper
 {
     public enum enResponseType
@@ -28,5 +30,10 @@ public static class Helper
 
         string json = response.Substring(startIndex, endIndex - startIndex + 1);
         return json;
+    }
+    public static JsonDocument trimResponseToJsonDocument(string response, enResponseType responseType = enResponseType.Array)
+    {
+        string jsonString = trimResponseToValidJsonString(response, responseType);
+        return JsonDocument.Parse(jsonString);
     }
 }
