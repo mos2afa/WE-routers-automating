@@ -1,5 +1,4 @@
-﻿
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace Cracking_My_Router
 {
@@ -10,27 +9,21 @@ namespace Cracking_My_Router
         {
             _session = routerSession;
         }
-        public async Task<List<Log>> GetLogs()
+        public async Task<List<Log>> GetAllAsync()
         {
             string endpoint = "https://192.168.1.1/api/system/loginfo";
+
             string rawResponse = await _session.HttpClient.GetStringAsync(endpoint);
             string jsonString = Helper.trimResponseToValidJsonString(rawResponse,Helper.enResponseType.Object);
-            JsonDocument doc = JsonDocument.Parse(jsonString);
-            var root = doc.RootElement;
+            var root = JsonDocument.Parse(jsonString).RootElement;
 
             string logsString = root.GetProperty("LogContent").GetString()!;
 
-            var logLines = logsString.Split('\n');
-
+            var logLines = logsString.Split('\n',StringSplitOptions.RemoveEmptyEntries);
             var logs = new List<Log>();
-            foreach (var logLine in logLines)
+            foreach (var line in logLines)
             {
-                var logStr = logLine.Split("|");
-                try
-                {
-                    var log = new Log(DateTime.Parse(logStr[0]), logStr[1], logStr[2], logStr[3]);
-                    logs.Add(log);
-                }catch { }
+                logs.Add(Log.FromLineString(line));
             }
             return logs;
         }
@@ -38,6 +31,10 @@ namespace Cracking_My_Router
 }
 public class Log
 {
+    public DateTime Date { get; set; }
+    public string Type { get; set; }
+    public string Level { get; set; }
+    public string Content { get; set; }
     public Log(DateTime date, string type, string level, string content)
     {
         Date = date;
@@ -46,16 +43,18 @@ public class Log
         Content = content;
     }
 
-    public DateTime Date { get; set; }
-    public string Type { get; set; }
-    public string Level { get; set; }
-    public string Content { get; set; }
+    public static Log FromLineString(string line)
+    {
+        var logStr = line.Split('|');
+
+        return new Log(DateTime.Parse(logStr[0]), logStr[1], logStr[2], logStr[3]);
+    }
 }
 public static class LogsExtension
 {
     public static void PrintAll(this IEnumerable<Log> logs)
     {
-        Console.WriteLine($"====================== {logs.Count():000} logs ========================");
+        Console.WriteLine($"================+====== {logs.Count():000} logs =======+=================");
         foreach (var l in logs)
         {
             string s =
@@ -66,6 +65,6 @@ $@" --------------------------------------------------------
  | Content : {l.Content}";
             Console.WriteLine(s);
         }
-        Console.WriteLine("==========================================================");
+        Console.WriteLine("=============================+============================");
     }
 }
