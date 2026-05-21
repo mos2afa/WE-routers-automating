@@ -1,5 +1,4 @@
-﻿using System.Security.Cryptography;
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 
 namespace Cracking_My_Router;
@@ -9,12 +8,32 @@ public class SpeedRateSection
     public SpeedRateSection(RouterSession routerSession)
     {
         _session = routerSession;
+        Wlan2_4GHz = new SpeedRate2_4GHzSection(routerSession);
+    }
+
+    public SpeedRate2_4GHzSection Wlan2_4GHz { get; }
+
+    public async Task<string> GetSpeedRate()
+    {
+        string url = "https://192.168.1.1/api/ntwk/WlanBasic?showpass=true";
+
+        return await _session.HttpClient.GetStringAsync(url);
+    }
+
+    
+}
+public class SpeedRate2_4GHzSection
+{
+    private readonly RouterSession _session;
+    public SpeedRate2_4GHzSection(RouterSession routerSession)
+    {
+        _session = routerSession;
     }
 
     public async Task<bool> ChangeSpeedRate(float Rate)
     {
         string url = "https://192.168.1.1/api/ntwk/WlanBasic?showpass=false";
-        
+
         var obj = new
         {
             csrf = _session.CSRF,
@@ -30,19 +49,6 @@ public class SpeedRateSection
                     channel = 0,
                     wmm = true,
                     rate = Rate.ToString()
-                },
-                config5g = new
-                {
-                    ID = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.",
-                    country = "EG",
-                    power = 100,
-                    mode = "a/n/ac",
-                    channel = 0,
-                    wmm = true,
-                    X_BeamFormingEnable = true,
-                    nmcs = "auto",
-                    nbw = "20_40",
-                    ngi = "long"
                 }
             }
         };

@@ -16,6 +16,7 @@ public class RouterClient
     public WlanFilteringDevicesSection WlanFilteringDevices { get; private set; } = null!;
     public DevicesInfoSection DevicesInfo { get; private set; } = null!;
     public SpeedRateSection SpeedRate { get; private set; } = null!;
+    public LogsSection Logs { get; private set; } = null!;
 
     private RouterClient()
     {
@@ -36,6 +37,7 @@ public class RouterClient
         client.WlanFilteringDevices = new WlanFilteringDevicesSection(client._session);
         client.DevicesInfo = new DevicesInfoSection(client._session);
         client.SpeedRate = new SpeedRateSection(client._session);
+        client.Logs = new LogsSection(client._session);
 
         _ = client._session.HeartbeatEvery(TimeSpan.FromSeconds(5));
 
