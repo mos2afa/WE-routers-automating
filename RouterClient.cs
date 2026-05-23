@@ -18,6 +18,8 @@ public class RouterClient
     public SpeedRateSection SpeedRate { get; private set; }
     public LogsSection Logs { get; private set; }
 
+    public WLANs WLANs { get; private set; }
+
     private RouterClient()
     {
         _session = new RouterSession();
@@ -29,6 +31,8 @@ public class RouterClient
         DevicesInfo = new DevicesInfoSection(_session);
         SpeedRate = new SpeedRateSection(_session);
         Logs = new LogsSection(_session);
+
+        WLANs = new WLANs(_session);
     }
 
     /// <returns>A new object having a valid session</returns>

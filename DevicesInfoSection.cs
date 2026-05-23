@@ -10,6 +10,18 @@ namespace Cracking_My_Router
             _session = routerSession;
         }
 
+        public static async Task<List<DeviceInfo>> GetAll(RouterSession session)
+        {
+            var url = "https://192.168.1.1/api/system/HostInfo";
+
+            var response = await session.HttpClient.GetStringAsync(url);
+
+            string json = Helper.trimResponseToValidJsonString(response);
+
+            var result = JsonSerializer.Deserialize<List<DeviceInfo>>(json);
+
+            return result ?? new List<DeviceInfo>();
+        }
         public async Task<List<DeviceInfo>> GetAll()
         {
             var url = "https://192.168.1.1/api/system/HostInfo";
