@@ -6,21 +6,25 @@ public partial class Program
     {
         RouterClient client = await RouterClient.EnterAsync("admin", "router.open()");
 
-        var Primary2_4GHz = await client.WLANs.Primary2_4GHz.GetInfo();
-        Console.WriteLine(Primary2_4GHz);
-        Console.WriteLine();
-
-        var Primary5GHz = await client.WLANs.Primary5GHz.GetInfo();
-        Console.WriteLine(Primary5GHz);
-        Console.WriteLine();
+        await client.WLANs.Primary.InitAsync();
+        await client.WLANs.Secondary.InitAsync();
 
 
-        var Secondary2_4GHz = await client.WLANs.Secondary2_4GHz.GetInfo();
-        Console.WriteLine(Secondary2_4GHz);
-        Console.WriteLine();
+        Console.WriteLine("Primary 2.4GHz");
+        var devicesPrimary2_4 = await client.WLANs.Primary.Primary2_4GHz.GetDevices();
+        devicesPrimary2_4.Where(d => d.isActive()).PrintAll();
 
-        var Secondary5GHz = await client.WLANs.Secondary5GHz.GetInfo();
-        Console.WriteLine(Secondary5GHz);
-        Console.WriteLine();
+        Console.WriteLine("\n\nSecondary 5GHz");
+        var devicesPrimary5 = await client.WLANs.Primary.Primary5GHz.GetDevices();
+        devicesPrimary5.Where(d => d.isActive()).PrintAll();
+
+        
+        Console.WriteLine("\n\nSecondary 2.4GHz");
+        var devicesSecondary2_4 = await client.WLANs.Secondary.Secondary2_4GHz.GetDevices();
+        devicesSecondary2_4.Where(d => d.isActive()).PrintAll();
+
+        Console.WriteLine("\n\nSecondary 5GHz");
+        var devicesSecondary5 = await client.WLANs.Secondary.Secondary5GHz.GetDevices();
+        devicesSecondary5.Where(d => d.isActive()).PrintAll();
     }
 }
